@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Coordinates application lifecycle, global hotkey, menu bar, floating overlay, onboarding, and settings.
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var config: AppConfig
     private let keychainStore: KeychainStore
     private let permissionChecker: PermissionChecker
@@ -78,6 +78,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         sessionController.stopSession(reason: "Application terminating")
         DebugLog.shared.info("Skydive terminating.", category: "app")
         DebugLog.shared.flush()
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === onboardingWindow else {
+            return
+        }
+        onboardingModel?.refreshAll()
     }
 
     // MARK: - Wiring
@@ -222,6 +229,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.title = "Skydive Setup"
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.isReleasedWhenClosed = false
+        window.delegate = self
         window.center()
         onboardingWindow = window
 

@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// Observable state backing `PermissionOnboardingView` (avoids SwiftUI `@State` macro dependency).
@@ -128,9 +127,6 @@ struct PermissionOnboardingView: View {
         .frame(width: 520)
         .fixedSize(horizontal: false, vertical: true)
         .onAppear {
-            model.refreshAll()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
             model.refreshAll()
         }
     }
