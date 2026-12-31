@@ -289,6 +289,7 @@ final class GeminiLiveSession: BrainSession, @unchecked Sendable {
         let trimmedModel = modelID.trimmingCharacters(in: .whitespacesAndNewlines)
         let effectiveModel = trimmedModel.isEmpty ? PromptBuilder.defaultModelID : trimmedModel
         let liveSession = GeminiLiveSession()
+        let timeoutFlag = TimeoutFlag()
 
         let result: Result<String, Error> = await withTaskGroup(of: Result<String, Error>?.self) { group in
             group.addTask {
@@ -297,6 +298,9 @@ final class GeminiLiveSession: BrainSession, @unchecked Sendable {
                 } catch is CancellationError {
                     return nil
                 } catch {
+                    if timeoutFlag.didTimeOut || Task.isCancelled {
+                        return nil
+                    }
                     return .failure(error)
                 }
 
@@ -308,6 +312,9 @@ final class GeminiLiveSession: BrainSession, @unchecked Sendable {
                         let friendly = Self.friendlyMessage(for: category, rawMessage: message, modelID: effectiveModel)
                         return .failure(GeminiLiveError.apiError(category: category, code: code, message: friendly))
                     case .disconnected(let reason):
+                        if timeoutFlag.didTimeOut || Task.isCancelled {
+                            return nil
+                        }
                         let safe = DebugLog.redact(reason)
                         return .failure(
                             GeminiLiveError.apiError(
@@ -321,7 +328,7 @@ final class GeminiLiveSession: BrainSession, @unchecked Sendable {
                     }
                 }
 
-                if Task.isCancelled {
+                if timeoutFlag.didTimeOut || Task.isCancelled {
                     return nil
                 }
                 return .failure(
@@ -339,6 +346,7 @@ final class GeminiLiveSession: BrainSession, @unchecked Sendable {
                 } catch {
                     return nil
                 }
+                timeoutFlag.markTimedOut()
                 await liveSession.disconnect()
                 return .failure(
                     GeminiLiveError.timeout(
@@ -683,6 +691,23 @@ final class GeminiLiveSession: BrainSession, @unchecked Sendable {
             return nil
         }
         return text
+    }
+}
+
+private final class TimeoutFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var timedOut = false
+
+    func markTimedOut() {
+        lock.withLock {
+            timedOut = true
+        }
+    }
+
+    var didTimeOut: Bool {
+        lock.withLock {
+            timedOut
+        }
     }
 }
 

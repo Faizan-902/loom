@@ -12,7 +12,7 @@ Skydive is organized as a Swift Package (`Package.swift`, macOS 15+):
   - `ToolSchema.swift`: Function declarations and strict JSON decoding/validation for the 11 tools (`click`, `double_click`, `right_click`, `drag`, `scroll`, `type_text`, `press_key`, `open_app`, `open_url`, `wait`, `finish`).
   - `FrameEncoder.swift`: Image downscaling (`<= 1280` px long edge by default), JPEG compression, and identical-frame skipping.
   - `PromptBuilder.swift`: Gemini Live `BidiGenerateContent` WebSocket endpoint, `setup` payload, realtime audio/video/text frames, `toolResponse` formatting, and server message parsing.
-  - `SessionState.swift`: Explicit session lifecycle state machine (`idle`, `connecting`, `active`, `reconnecting`, `stopping`, `error`).
+  - `SessionState.swift`: Explicit session lifecycle state machine (`idle`, `starting`, `listening`, `acting`, `reconnecting`, `stopping`, `error`).
 - **`Sources/SkydiveApp/`** — macOS menu-bar executable (`SkydiveApp`):
   - App & UI: `main.swift`, `AppDelegate.swift`, `MenuBar.swift`, `OverlayView.swift` (top-center floating non-activating panel excluded from screen capture via `sharingType = .none`), `PermissionOnboardingView.swift`, `SettingsView.swift`.
   - Session & Model: `SessionController.swift`, `BrainSession.swift` (swappable protocol), `GeminiLiveSession.swift` (Gemini Live WebSocket client, single auto-reconnect on drop, muted audio output with output transcription).

@@ -42,11 +42,15 @@ final class SessionController: ObservableObject {
     private var connectTask: Task<Void, Never>?
     private var toolExecutionTask: Task<Void, Never>?
     private var dryRunTask: Task<Void, Never>?
+    private var pendingScreenStartTask: Task<Void, Never>?
     private var pendingScreenStopTask: Task<Void, Never>?
+    private var screenStartGeneration: UInt64 = 0
     private var dryRunExecutor: ActionExecutor?
 
     private var pendingToolCalls: [ToolCallRequest] = []
     private var cancelledCallIDs: Set<String> = []
+    private var toolTurnGeneration: UInt64 = 0
+    private var activeToolCallID: String?
     private var pendingInputTranscript = ""
     private var pendingOutputTranscript = ""
 
@@ -120,6 +124,8 @@ final class SessionController: ObservableObject {
         isDryRunActive = false
         pendingToolCalls.removeAll()
         cancelledCallIDs.removeAll()
+        toolTurnGeneration &+= 1
+        activeToolCallID = nil
         resetPendingTranscripts()
         stateMachine.clearTranscript()
         activeAPIKey = rawKey
@@ -162,6 +168,8 @@ final class SessionController: ObservableObject {
         activeAPIKey = nil
         pendingToolCalls.removeAll()
         cancelledCallIDs.removeAll()
+        toolTurnGeneration &+= 1
+        activeToolCallID = nil
         resetPendingTranscripts()
         outboundSender.clear()
 
@@ -172,6 +180,7 @@ final class SessionController: ObservableObject {
         dryRunExecutor?.cancelAllPending()
         dryRunExecutor = nil
 
+        let previousStart = pendingScreenStartTask
         cancelTasks()
         killSwitch.stop()
         audioCapture.stop()
@@ -188,6 +197,7 @@ final class SessionController: ObservableObject {
 
         let previousStop = pendingScreenStopTask
         pendingScreenStopTask = Task { [screenCapture, oldBrain] in
+            await previousStart?.value
             await previousStop?.value
             await screenCapture.stop()
             if let oldBrain {
@@ -270,6 +280,8 @@ final class SessionController: ObservableObject {
         isDryRunActive = true
         pendingToolCalls.removeAll()
         cancelledCallIDs.removeAll()
+        toolTurnGeneration &+= 1
+        activeToolCallID = nil
         resetPendingTranscripts()
         stateMachine.clearTranscript()
         outboundSender.clear()
@@ -417,6 +429,11 @@ final class SessionController: ObservableObject {
 
         case .interrupted:
             DebugLog.shared.info("Session interrupted; cancelling pending actions.", category: "session")
+            toolTurnGeneration &+= 1
+            if let activeID = activeToolCallID {
+                cancelledCallIDs.insert(activeID)
+                activeToolCallID = nil
+            }
             actionExecutor.cancelAllPending()
             pendingToolCalls.removeAll()
             finalizePendingTranscripts()
@@ -442,6 +459,9 @@ final class SessionController: ObservableObject {
         case .toolCallCancellation(let ids):
             let idSet = Set(ids)
             cancelledCallIDs.formUnion(idSet)
+            if let activeID = activeToolCallID, idSet.contains(activeID) {
+                activeToolCallID = nil
+            }
             pendingToolCalls.removeAll { idSet.contains($0.id) }
             actionExecutor.cancelAllPending()
             if case .acting = phase {
@@ -513,43 +533,63 @@ final class SessionController: ObservableObject {
 
         let previousStop = pendingScreenStopTask
         pendingScreenStopTask = nil
-        Task { [weak self, screenCapture] in
-            await previousStop?.value
-            let stillActive = await MainActor.run { [weak self] () -> Bool in
-                guard let self else { return false }
-                return self.sessionGeneration == sessionGen
-                    && self.brainGeneration == brainGen
-                    && self.isActive
-            }
-            guard stillActive else { return }
+        let previousStart = pendingScreenStartTask
+        previousStart?.cancel()
+        screenStartGeneration &+= 1
+        let startGen = screenStartGeneration
 
-            do {
-                try await screenCapture.start(
-                    onFrame: { frame in
-                        sender.sendVideoFrame(frame.jpegData, expectedGeneration: sessionGen)
-                    },
-                    onError: { [weak self] error in
-                        Task { @MainActor [weak self] in
+        pendingScreenStartTask = Task { [weak self, screenCapture] in
+            await previousStart?.value
+            await previousStop?.value
+
+            let stillActive: Bool
+            if Task.isCancelled {
+                stillActive = false
+            } else {
+                stillActive = await MainActor.run { [weak self] () -> Bool in
+                    guard let self else { return false }
+                    return self.sessionGeneration == sessionGen
+                        && self.brainGeneration == brainGen
+                        && self.isActive
+                }
+            }
+
+            if stillActive && !Task.isCancelled {
+                do {
+                    try await screenCapture.start(
+                        onFrame: { frame in
+                            sender.sendVideoFrame(frame.jpegData, expectedGeneration: sessionGen)
+                        },
+                        onError: { [weak self] error in
+                            Task { @MainActor [weak self] in
+                                guard let self,
+                                      self.sessionGeneration == sessionGen,
+                                      self.isActive else { return }
+                                self.failSession(
+                                    message: "Screen capture stopped: \(DebugLog.redact(error.localizedDescription))",
+                                    category: .unknown
+                                )
+                            }
+                        }
+                    )
+                } catch {
+                    if !Task.isCancelled {
+                        await MainActor.run { [weak self] in
                             guard let self,
                                   self.sessionGeneration == sessionGen,
                                   self.isActive else { return }
                             self.failSession(
-                                message: "Screen capture stopped: \(DebugLog.redact(error.localizedDescription))",
+                                message: "Screen capture failed: \(DebugLog.redact(error.localizedDescription))",
                                 category: .unknown
                             )
                         }
                     }
-                )
-            } catch {
-                await MainActor.run { [weak self] in
-                    guard let self,
-                          self.sessionGeneration == sessionGen,
-                          self.isActive else { return }
-                    self.failSession(
-                        message: "Screen capture failed: \(DebugLog.redact(error.localizedDescription))",
-                        category: .unknown
-                    )
                 }
+            }
+
+            await MainActor.run { [weak self] in
+                guard let self, self.screenStartGeneration == startGen else { return }
+                self.pendingScreenStartTask = nil
             }
         }
     }
@@ -583,6 +623,8 @@ final class SessionController: ObservableObject {
         actionExecutor.cancelAllPending()
         pendingToolCalls.removeAll()
         cancelledCallIDs.removeAll()
+        toolTurnGeneration &+= 1
+        activeToolCallID = nil
         resetPendingTranscripts()
         toolExecutionTask?.cancel()
         toolExecutionTask = nil
@@ -625,6 +667,8 @@ final class SessionController: ObservableObject {
         activeAPIKey = nil
         pendingToolCalls.removeAll()
         cancelledCallIDs.removeAll()
+        toolTurnGeneration &+= 1
+        activeToolCallID = nil
         resetPendingTranscripts()
         outboundSender.clear()
 
@@ -632,6 +676,7 @@ final class SessionController: ObservableObject {
         dryRunExecutor?.cancelAllPending()
         dryRunExecutor = nil
 
+        let previousStart = pendingScreenStartTask
         cancelTasks()
         killSwitch.stop()
         audioCapture.stop()
@@ -652,6 +697,7 @@ final class SessionController: ObservableObject {
 
         let previousStop = pendingScreenStopTask
         pendingScreenStopTask = Task { [screenCapture, oldBrain] in
+            await previousStart?.value
             await previousStop?.value
             await screenCapture.stop()
             if let oldBrain {
@@ -666,6 +712,7 @@ final class SessionController: ObservableObject {
         defer {
             if sessionGeneration == sessionGen && brainGeneration == brainGen {
                 toolExecutionTask = nil
+                activeToolCallID = nil
             }
         }
 
@@ -683,6 +730,7 @@ final class SessionController: ObservableObject {
             if cancelledCallIDs.contains(request.id) {
                 continue
             }
+            let turnGen = toolTurnGeneration
 
             let action: AgentAction
             do {
@@ -696,7 +744,8 @@ final class SessionController: ObservableObject {
                     name: request.name,
                     output: errorOutput,
                     sessionGen: sessionGen,
-                    brainGen: brainGen
+                    brainGen: brainGen,
+                    turnGen: turnGen
                 )
                 continue
             }
@@ -717,11 +766,13 @@ final class SessionController: ObservableObject {
                     name: request.name,
                     output: displaySummary,
                     sessionGen: sessionGen,
-                    brainGen: brainGen
+                    brainGen: brainGen,
+                    turnGen: turnGen
                 )
                 continue
             }
 
+            activeToolCallID = request.id
             stateMachine.transition(.actionStarted(action.statusDescription))
             syncFromStateMachine()
 
@@ -730,10 +781,18 @@ final class SessionController: ObservableObject {
                     guard let self,
                           self.sessionGeneration == sessionGen,
                           self.brainGeneration == brainGen,
+                          self.toolTurnGeneration == turnGen,
+                          !self.cancelledCallIDs.contains(request.id),
+                          self.activeToolCallID == request.id,
+                          case .acting = self.phase,
                           self.isActive,
                           !self.isReconnecting else { return }
                     self.statusText = status
                 }
+            }
+
+            if activeToolCallID == request.id {
+                activeToolCallID = nil
             }
 
             guard !Task.isCancelled,
@@ -744,8 +803,8 @@ final class SessionController: ObservableObject {
                 return
             }
 
-            if cancelledCallIDs.contains(request.id) || result == "Cancelled" {
-                if case .acting = phase {
+            if toolTurnGeneration != turnGen || cancelledCallIDs.contains(request.id) || result == "Cancelled" {
+                if toolTurnGeneration == turnGen, case .acting = phase {
                     stateMachine.transition(.actionFinished)
                     syncFromStateMachine()
                 }
@@ -758,10 +817,11 @@ final class SessionController: ObservableObject {
                 name: request.name,
                 output: result,
                 sessionGen: sessionGen,
-                brainGen: brainGen
+                brainGen: brainGen,
+                turnGen: turnGen
             )
 
-            if case .acting = phase {
+            if toolTurnGeneration == turnGen, !cancelledCallIDs.contains(request.id), case .acting = phase {
                 stateMachine.transition(.actionFinished)
                 syncFromStateMachine()
             }
@@ -774,10 +834,13 @@ final class SessionController: ObservableObject {
         name: String,
         output: String,
         sessionGen: UInt64,
-        brainGen: UInt64
+        brainGen: UInt64,
+        turnGen: UInt64
     ) async {
         guard sessionGeneration == sessionGen,
               brainGeneration == brainGen,
+              toolTurnGeneration == turnGen,
+              !cancelledCallIDs.contains(callID),
               isActive,
               !isReconnecting else {
             return
@@ -790,6 +853,15 @@ final class SessionController: ObservableObject {
                 "Failed to send tool response for '\(name)': \(DebugLog.redact(error.localizedDescription))",
                 category: "session"
             )
+        }
+
+        guard sessionGeneration == sessionGen,
+              brainGeneration == brainGen,
+              toolTurnGeneration == turnGen,
+              !cancelledCallIDs.contains(callID),
+              isActive,
+              !isReconnecting else {
+            return
         }
         screenCapture.forceNextFrame()
     }
@@ -860,6 +932,9 @@ final class SessionController: ObservableObject {
         toolExecutionTask = nil
         dryRunTask?.cancel()
         dryRunTask = nil
+        pendingScreenStartTask?.cancel()
+        pendingScreenStartTask = nil
+        screenStartGeneration &+= 1
     }
 
     private func syncFromStateMachine() {
