@@ -143,6 +143,8 @@ final class ScreenCaptureService: @unchecked Sendable {
             throw ScreenCaptureError.failedToStart(error.localizedDescription)
         }
 
+        guard stateLock.withLock({ state.generation == startGeneration }) else { return }
+
         guard !content.displays.isEmpty else {
             clearIfGenerationMatches(startGeneration)
             throw ScreenCaptureError.noDisplayAvailable
@@ -155,9 +157,12 @@ final class ScreenCaptureService: @unchecked Sendable {
         }
 
         let geometry = Self.displayGeometry(for: display)
-        let (captureFPS, excludedNumbers) = stateLock.withLock { () -> (Double, Set<Int>) in
+        guard let (captureFPS, excludedNumbers) = stateLock.withLock({ () -> (Double, Set<Int>)? in
+            guard state.generation == startGeneration else { return nil }
             state.geometry = geometry
             return (state.config.captureFPS, state.excludedWindowNumbers)
+        }) else {
+            return
         }
 
         let excludedWindows = content.windows.filter { window in

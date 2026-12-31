@@ -72,17 +72,28 @@ enum DryRunScript {
                 return DryRunReport(steps: stepResults, cancellationVerified: nil, failureMessage: msg)
             }
 
-            let statusText = action.statusDescription
-            let result = await executor.execute(action, onStatus: onStatus)
+            let statusCapture = StringCapture()
+            let result = await executor.execute(action) { delivered in
+                statusCapture.append(delivered)
+                onStatus(delivered)
+            }
+            let deliveredStatuses = statusCapture.snapshot()
+            let deliveredStatus = deliveredStatuses.last ?? ""
+            let expectedStatus = action.statusDescription
+
             let cancelled = (result == "Cancelled")
             let isError = result.hasPrefix("Error:")
-            let succeeded = !result.isEmpty && !cancelled && !isError
+            let statusValid = !deliveredStatuses.isEmpty
+                && !deliveredStatus.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && deliveredStatus == expectedStatus
+            let resultCheck = Self.validateDryRunResult(action: action, result: result)
+            let succeeded = !cancelled && !isError && statusValid && resultCheck.ok
 
             stepResults.append(
                 DryRunReport.StepResult(
                     id: request.id,
                     toolName: request.name,
-                    status: statusText,
+                    status: deliveredStatus,
                     result: result,
                     succeeded: succeeded
                 )
@@ -96,11 +107,18 @@ enum DryRunScript {
                     failureMessage: "Dry-run cancelled during step '\(request.id)'."
                 )
             }
-            if !succeeded {
+            if !statusValid {
                 return DryRunReport(
                     steps: stepResults,
                     cancellationVerified: nil,
-                    failureMessage: "Step '\(request.id)' failed: \(result)"
+                    failureMessage: "Step '\(request.id)' status mismatch: expected '\(expectedStatus)', got \(deliveredStatuses)."
+                )
+            }
+            if !resultCheck.ok {
+                return DryRunReport(
+                    steps: stepResults,
+                    cancellationVerified: nil,
+                    failureMessage: "Step '\(request.id)' result check failed: \(resultCheck.reason ?? result)"
                 )
             }
         }
@@ -114,11 +132,13 @@ enum DryRunScript {
     static func runCLISelfCheck() async -> Bool {
         print("Skydive dry-run self-check starting...")
 
-        // 1. Decode and run the recorded safe tool-call script.
+        // 1. Decode and run the recorded safe tool-call script, capturing all delivered statuses.
         let executor = ActionExecutor(dryRunMode: true, dryRunMovesCursor: false)
+        let deliveredStatuses = StringCapture()
         let report = await runInteractive(
             executor: executor,
             onStatus: { status in
+                deliveredStatuses.append(status)
                 print("  [status] \(status)")
             },
             onBubble: { bubble in
@@ -130,7 +150,29 @@ enum DryRunScript {
             print("FAIL: Dry-run script failed: \(report.failureMessage ?? "unknown error")")
             return false
         }
-        print("PASS: Recorded script verified (\(report.steps.count) steps).")
+        guard report.steps.count == recordedToolCallJSONs.count else {
+            print("FAIL: Expected \(recordedToolCallJSONs.count) steps, got \(report.steps.count).")
+            return false
+        }
+        let expectedCompletionStatus = "Dry-run self-check passed (\(recordedToolCallJSONs.count) steps)."
+        let allStatuses = deliveredStatuses.snapshot()
+        guard allStatuses.count == recordedToolCallJSONs.count + 1,
+              allStatuses.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),
+              allStatuses.last == expectedCompletionStatus else {
+            print("FAIL: Unexpected delivered status sequence: \(allStatuses).")
+            return false
+        }
+        guard let waitStep = report.steps.first(where: { $0.toolName == "wait" }),
+              waitStep.result == "Waited 0.25s" else {
+            print("FAIL: Expected wait step result 'Waited 0.25s'.")
+            return false
+        }
+        guard let finishStep = report.steps.first(where: { $0.toolName == "finish" }),
+              finishStep.result == "Dry-run self-check complete." else {
+            print("FAIL: Expected finish step result 'Dry-run self-check complete.'.")
+            return false
+        }
+        print("PASS: Recorded script verified (\(report.steps.count) steps, \(allStatuses.count) delivered statuses).")
 
         // 2. Verify ToolSchema rejects unsafe or out-of-range inputs.
         do {
@@ -245,5 +287,69 @@ enum DryRunScript {
             return false
         }
         return true
+    }
+
+    private static func validateDryRunResult(action: AgentAction, result: String) -> (ok: Bool, reason: String?) {
+        guard !result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return (false, "empty result")
+        }
+        guard !result.hasPrefix("Error:") else {
+            return (false, result)
+        }
+
+        let expected: String
+        switch action {
+        case .click(let x, let y):
+            expected = "[Dry-Run] Clicked (\(CoordinateMapper.clamp(x)), \(CoordinateMapper.clamp(y)))"
+        case .doubleClick(let x, let y):
+            expected = "[Dry-Run] Double-clicked (\(CoordinateMapper.clamp(x)), \(CoordinateMapper.clamp(y)))"
+        case .rightClick(let x, let y):
+            expected = "[Dry-Run] Right-clicked (\(CoordinateMapper.clamp(x)), \(CoordinateMapper.clamp(y)))"
+        case .drag(let fromX, let fromY, let toX, let toY):
+            expected = "[Dry-Run] Dragged (\(CoordinateMapper.clamp(fromX)), \(CoordinateMapper.clamp(fromY))) to (\(CoordinateMapper.clamp(toX)), \(CoordinateMapper.clamp(toY)))"
+        case .scroll(_, _, let direction, let amount):
+            expected = "[Dry-Run] Scrolled \(direction.rawValue) by \(ActionExecutor.clampedScrollAmount(amount))"
+        case .typeText(let text):
+            expected = "[Dry-Run] Typed \(text.count) characters"
+        case .pressKey(let key, let modifiers):
+            let label = modifiers.isEmpty ? key : (modifiers + [key]).joined(separator: "+")
+            expected = "[Dry-Run] Pressed \(label)"
+        case .openApp:
+            guard result.hasPrefix("[Dry-Run] Would open ") else {
+                return (false, "expected prefix '[Dry-Run] Would open ', got '\(result)'")
+            }
+            return (true, nil)
+        case .openURL(let url):
+            let host = url.host?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            expected = "[Dry-Run] Would open \(host)"
+        case .wait(let seconds):
+            let clamped = ActionExecutor.clampedWaitSeconds(seconds)
+            let formatted = (clamped.rounded() == clamped)
+                ? "\(Int(clamped))"
+                : String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), clamped)
+            expected = "Waited \(formatted)s"
+        case .finish(let summary):
+            expected = summary.isEmpty ? "Finished" : summary
+        }
+
+        if result == expected {
+            return (true, nil)
+        }
+        return (false, "expected '\(expected)', got '\(result)'")
+    }
+}
+
+private final class StringCapture: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [String] = []
+
+    func append(_ value: String) {
+        lock.withLock {
+            values.append(value)
+        }
+    }
+
+    func snapshot() -> [String] {
+        lock.withLock { values }
     }
 }
