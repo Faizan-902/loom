@@ -218,30 +218,24 @@ final class SessionController: ObservableObject {
     func sendTypedText(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        guard isActive, !isDryRunActive, !isReconnecting, let activeBrain = brain else { return }
+        guard !isDryRunActive, !isReconnecting else { return }
+        switch phase {
+        case .listening, .acting:
+            break
+        case .idle, .starting, .reconnecting, .stopping, .error:
+            DebugLog.shared.debug("Ignored typed command while session phase is not ready.", category: "session")
+            return
+        }
+
+        let sessionGen = sessionGeneration
+        guard outboundSender.sendText(trimmed, expectedGeneration: sessionGen) else {
+            DebugLog.shared.debug("Ignored typed command because outbound sender is not ready.", category: "session")
+            return
+        }
 
         finalizePendingTranscripts()
         stateMachine.appendOrUpdateTranscript(role: .user, text: trimmed, isFinal: true)
         syncFromStateMachine()
-
-        let sessionGen = sessionGeneration
-        let brainGen = brainGeneration
-        Task { [weak self] in
-            do {
-                try await activeBrain.sendText(trimmed)
-            } catch {
-                await MainActor.run { [weak self] in
-                    guard let self,
-                          self.sessionGeneration == sessionGen,
-                          self.brainGeneration == brainGen,
-                          self.isActive else { return }
-                    DebugLog.shared.warning(
-                        "Failed to send typed command: \(DebugLog.redact(error.localizedDescription))",
-                        category: "session"
-                    )
-                }
-            }
-        }
     }
 
     func updateConfig(_ newConfig: AppConfig) {
@@ -481,10 +475,14 @@ final class SessionController: ObservableObject {
         if case .reconnecting = phase {
             isReconnecting = false
             stateMachine.transition(.reconnectSucceeded)
-            outboundSender.setBrain(activeBrain, generation: sessionGen, enabled: true)
-            screenCapture.forceNextFrame()
             stateMachine.appendOrUpdateTranscript(role: .system, text: "Reconnected.", isFinal: true)
             syncFromStateMachine()
+            outboundSender.setBrain(activeBrain, generation: sessionGen, enabled: true)
+            if hasStartedCapture {
+                screenCapture.forceNextFrame()
+            } else {
+                startCaptureServicesIfNeeded(sessionGen: sessionGen, brainGen: brainGen)
+            }
             DebugLog.shared.info("Session reconnected successfully.", category: "session")
             return
         }
@@ -542,12 +540,6 @@ final class SessionController: ObservableObject {
                         }
                     }
                 )
-                await MainActor.run { [weak self] in
-                    guard let self else { return }
-                    if self.sessionGeneration != sessionGen || self.brainGeneration != brainGen || !self.isActive {
-                        Task { await screenCapture.stop() }
-                    }
-                }
             } catch {
                 await MainActor.run { [weak self] in
                     guard let self,
@@ -888,72 +880,216 @@ final class SessionController: ObservableObject {
     }
 }
 
-/// Thread-safe gate allowing capture callbacks to stream audio/video directly to the active `BrainSession`
-/// and drop frames cleanly while reconnecting or after session teardown.
+/// Thread-safe, bounded FIFO gate that serializes outbound audio, video, and typed text sends
+/// through a single worker task and drops queued items cleanly during reconnect or teardown.
 private final class OutboundSender: @unchecked Sendable {
+    static let maxQueuedAudioChunks = 15
+    static let maxQueuedVideoFrames = 1
+    static let maxQueuedTextMessages = 16
+
+    private enum OutboundItem: Sendable {
+        case audio(Data)
+        case video(Data)
+        case text(String)
+    }
+
     private struct State {
         var brain: (any BrainSession)?
         var generation: UInt64 = 0
+        var epoch: UInt64 = 0
         var isEnabled = false
+        var isWorkerRunning = false
+        var queue: [OutboundItem] = []
+        var workerTask: Task<Void, Never>?
     }
 
     private let lock = NSLock()
     private var state = State()
 
     func setBrain(_ brain: any BrainSession, generation: UInt64, enabled: Bool) {
-        lock.withLock {
+        let cancelledWorker: Task<Void, Never>? = lock.withLock {
+            let previous = state.workerTask
+            state.workerTask = nil
+            state.isWorkerRunning = false
+            state.epoch &+= 1
+            state.queue.removeAll(keepingCapacity: false)
             state.brain = brain
             state.generation = generation
             state.isEnabled = enabled
+            return previous
         }
+        cancelledWorker?.cancel()
     }
 
     func setEnabled(_ enabled: Bool) {
-        lock.withLock {
+        let cancelledWorker: Task<Void, Never>? = lock.withLock {
             state.isEnabled = enabled
+            guard !enabled else { return nil }
+            let previous = state.workerTask
+            state.workerTask = nil
+            state.isWorkerRunning = false
+            state.epoch &+= 1
+            state.queue.removeAll(keepingCapacity: false)
+            return previous
         }
+        cancelledWorker?.cancel()
     }
 
     func clear() {
-        lock.withLock {
+        let cancelledWorker: Task<Void, Never>? = lock.withLock {
+            let previous = state.workerTask
+            state.workerTask = nil
+            state.isWorkerRunning = false
             state.brain = nil
             state.generation &+= 1
+            state.epoch &+= 1
             state.isEnabled = false
+            state.queue.removeAll(keepingCapacity: false)
+            return previous
         }
+        cancelledWorker?.cancel()
     }
 
     func sendAudioChunk(_ pcmData: Data, expectedGeneration: UInt64) {
-        guard let brain = activeBrain(expectedGeneration: expectedGeneration) else { return }
-        Task {
-            do {
-                try await brain.sendAudioChunk(pcmData)
-            } catch {
-                DebugLog.shared.debug(
-                    "Dropped audio chunk on send error: \(DebugLog.redact(error.localizedDescription))",
-                    category: "session"
-                )
-            }
-        }
+        _ = enqueue(.audio(pcmData), expectedGeneration: expectedGeneration)
     }
 
     func sendVideoFrame(_ jpegData: Data, expectedGeneration: UInt64) {
-        guard let brain = activeBrain(expectedGeneration: expectedGeneration) else { return }
-        Task {
+        _ = enqueue(.video(jpegData), expectedGeneration: expectedGeneration)
+    }
+
+    @discardableResult
+    func sendText(_ text: String, expectedGeneration: UInt64) -> Bool {
+        enqueue(.text(text), expectedGeneration: expectedGeneration)
+    }
+
+    private func enqueue(_ item: OutboundItem, expectedGeneration: UInt64) -> Bool {
+        let (enqueued, workerEpoch): (Bool, UInt64?) = lock.withLock {
+            guard state.isEnabled,
+                  state.generation == expectedGeneration,
+                  state.brain != nil else {
+                return (false, nil)
+            }
+
+            switch item {
+            case .video:
+                dropOldestMatching(&state.queue, maxCount: Self.maxQueuedVideoFrames) {
+                    if case .video = $0 { return true }
+                    return false
+                }
+            case .audio:
+                dropOldestMatching(&state.queue, maxCount: Self.maxQueuedAudioChunks) {
+                    if case .audio = $0 { return true }
+                    return false
+                }
+            case .text:
+                dropOldestMatching(&state.queue, maxCount: Self.maxQueuedTextMessages) {
+                    if case .text = $0 { return true }
+                    return false
+                }
+            }
+
+            state.queue.append(item)
+            if !state.isWorkerRunning {
+                state.isWorkerRunning = true
+                state.epoch &+= 1
+                return (true, state.epoch)
+            }
+            return (true, nil)
+        }
+
+        guard let epoch = workerEpoch else {
+            return enqueued
+        }
+
+        let task = Task<Void, Never> { [weak self] in
+            guard let self else { return }
+            await self.runWorker(epoch: epoch)
+        }
+
+        let cancelImmediately = lock.withLock { () -> Bool in
+            guard state.epoch == epoch, state.isEnabled, state.isWorkerRunning else {
+                return true
+            }
+            state.workerTask = task
+            return false
+        }
+        if cancelImmediately {
+            task.cancel()
+        }
+        return true
+    }
+
+    private func runWorker(epoch: UInt64) async {
+        while !Task.isCancelled {
+            let next: (brain: any BrainSession, item: OutboundItem)? = lock.withLock {
+                guard state.epoch == epoch, state.isEnabled, let brain = state.brain else {
+                    if state.epoch == epoch {
+                        state.workerTask = nil
+                        state.isWorkerRunning = false
+                    }
+                    return nil
+                }
+                guard !state.queue.isEmpty else {
+                    state.workerTask = nil
+                    state.isWorkerRunning = false
+                    return nil
+                }
+                return (brain, state.queue.removeFirst())
+            }
+
+            guard let (brain, item) = next else { return }
+
             do {
-                try await brain.sendVideoFrame(jpegData)
+                switch item {
+                case .audio(let pcmData):
+                    try await brain.sendAudioChunk(pcmData)
+                case .video(let jpegData):
+                    try await brain.sendVideoFrame(jpegData)
+                case .text(let text):
+                    try await brain.sendText(text)
+                }
             } catch {
-                DebugLog.shared.debug(
-                    "Dropped video frame on send error: \(DebugLog.redact(error.localizedDescription))",
-                    category: "session"
-                )
+                switch item {
+                case .audio:
+                    DebugLog.shared.debug(
+                        "Dropped audio chunk on send error: \(DebugLog.redact(error.localizedDescription))",
+                        category: "session"
+                    )
+                case .video:
+                    DebugLog.shared.debug(
+                        "Dropped video frame on send error: \(DebugLog.redact(error.localizedDescription))",
+                        category: "session"
+                    )
+                case .text:
+                    DebugLog.shared.warning(
+                        "Failed to send typed command: \(DebugLog.redact(error.localizedDescription))",
+                        category: "session"
+                    )
+                }
+            }
+        }
+
+        lock.withLock {
+            if state.epoch == epoch {
+                state.workerTask = nil
+                state.isWorkerRunning = false
             }
         }
     }
 
-    private func activeBrain(expectedGeneration: UInt64) -> (any BrainSession)? {
-        lock.withLock {
-            guard state.isEnabled, state.generation == expectedGeneration else { return nil }
-            return state.brain
+    private func dropOldestMatching(
+        _ queue: inout [OutboundItem],
+        maxCount: Int,
+        predicate: (OutboundItem) -> Bool
+    ) {
+        var matchingCount = queue.reduce(into: 0) { count, elem in
+            if predicate(elem) { count += 1 }
+        }
+        while matchingCount >= maxCount,
+              let index = queue.firstIndex(where: predicate) {
+            queue.remove(at: index)
+            matchingCount -= 1
         }
     }
 }
