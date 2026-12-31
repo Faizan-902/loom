@@ -31,7 +31,7 @@ enum KeychainError: Error, Sendable, Equatable, LocalizedError {
 ///
 /// Never logs API key values.
 final class KeychainStore: Sendable {
-    static let defaultService = "local.faizankhan.skydive"
+    static let defaultService = "local.faizankhan.loom"
     static let defaultAccount = "gemini-api-key"
     static let environmentVariableName = "GEMINI_API_KEY"
 

@@ -13,7 +13,7 @@ while [[ $# -gt 0 ]]; do
       cat <<'EOF'
 Usage: scripts/bundle.sh [--debug]
 
-Builds SkydiveApp, packages build/Skydive.app with Info.plist, and ad-hoc signs it.
+Builds LoomApp, packages build/Loom.app with Info.plist, and ad-hoc signs it.
   --debug    Build with Swift debug configuration (default: release)
 EOF
       exit 0
@@ -30,17 +30,17 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$REPO_ROOT"
 
-APP_DIR="$REPO_ROOT/build/Skydive.app"
+APP_DIR="$REPO_ROOT/build/Loom.app"
 CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 PLIST_PATH="$CONTENTS_DIR/Info.plist"
-EXECUTABLE_PATH="$MACOS_DIR/Skydive"
+EXECUTABLE_PATH="$MACOS_DIR/Loom"
 
-echo "Building SkydiveApp ($CONFIG)..."
-swift build -c "$CONFIG" --product SkydiveApp
+echo "Building LoomApp ($CONFIG)..."
+swift build -c "$CONFIG" --product LoomApp
 
 BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
-BUILT_BINARY="$BIN_DIR/SkydiveApp"
+BUILT_BINARY="$BIN_DIR/LoomApp"
 
 if [[ ! -x "$BUILT_BINARY" ]]; then
   echo "Error: expected executable at '$BUILT_BINARY'" >&2
@@ -61,15 +61,15 @@ cat > "$PLIST_PATH" <<'EOF'
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Skydive</string>
+	<string>Loom</string>
 	<key>CFBundleExecutable</key>
-	<string>Skydive</string>
+	<string>Loom</string>
 	<key>CFBundleIdentifier</key>
-	<string>local.faizankhan.skydive</string>
+	<string>local.faizankhan.loom</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Skydive</string>
+	<string>Loom</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -83,9 +83,9 @@ cat > "$PLIST_PATH" <<'EOF'
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Skydive streams microphone audio (16 kHz PCM) to Google's Gemini Live API during active voice-control sessions.</string>
+	<string>Loom streams microphone audio (16 kHz PCM) to Google's Gemini Live API during active voice-control sessions.</string>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>Skydive captures main-display screen frames (up to 1 FPS) and streams them to Google's Gemini Live API during active sessions so the agent can see your screen.</string>
+	<string>Loom captures main-display screen frames (up to 1 FPS) and streams them to Google's Gemini Live API during active sessions so the agent can see your screen.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

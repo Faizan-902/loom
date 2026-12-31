@@ -12,7 +12,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     private let onboardingItem = NSMenuItem(title: "Permissions & Onboarding…", action: #selector(handleOpenOnboarding), keyEquivalent: "")
     private let settingsItem = NSMenuItem(title: "Settings…", action: #selector(handleOpenSettings), keyEquivalent: ",")
     private let dryRunItem = NSMenuItem(title: "Run Dry-Run Self Check", action: #selector(handleRunDryRun), keyEquivalent: "")
-    private let quitItem = NSMenuItem(title: "Quit Skydive", action: #selector(handleQuit), keyEquivalent: "q")
+    private let quitItem = NSMenuItem(title: "Quit Loom", action: #selector(handleQuit), keyEquivalent: "q")
 
     private var isActive = false
     private var statusText = "Idle"
@@ -48,11 +48,10 @@ final class MenuBar: NSObject, NSMenuDelegate {
 
     private func configureStatusButton() {
         guard let button = statusItem.button else { return }
-        let symbol = NSImage(systemSymbolName: "figure.skydiving", accessibilityDescription: "Skydive")
-            ?? NSImage(systemSymbolName: "waveform.circle.fill", accessibilityDescription: "Skydive")
+        let symbol = NSImage(systemSymbolName: "waveform.circle.fill", accessibilityDescription: "Loom")
         symbol?.isTemplate = true
         button.image = symbol
-        button.toolTip = "Skydive"
+        button.toolTip = "Loom"
     }
 
     private func configureMenu() {
@@ -83,7 +82,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     private func applyMenuState() {
         let trimmedStatus = statusText.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayStatus = trimmedStatus.isEmpty ? (isActive ? "Active" : "Idle") : trimmedStatus
-        statusHeaderItem.title = "Skydive — \(displayStatus)"
+        statusHeaderItem.title = "Loom — \(displayStatus)"
 
         let actionTitle = isActive ? "Stop Session" : "Start Session"
         let hint = hotkeyDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -93,7 +92,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         dryRunItem.isEnabled = !isActive
 
         if let button = statusItem.button {
-            button.toolTip = "Skydive — \(displayStatus)"
+            button.toolTip = "Loom — \(displayStatus)"
             button.appearsDisabled = false
         }
     }

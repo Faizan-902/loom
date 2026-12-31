@@ -1,6 +1,6 @@
 import Foundation
 
-/// Serial, redacted, size-capped debug logger writing to `~/Library/Logs/Skydive.log`.
+/// Serial, redacted, size-capped debug logger writing to `~/Library/Logs/Loom.log`.
 ///
 /// Never pass raw audio bytes, screen image data, or API key values to this logger.
 /// Query-parameter keys (`key=...`) and Google API key tokens (`AIza...`) are redacted defensively.
@@ -17,12 +17,12 @@ final class DebugLog: @unchecked Sendable {
 
     static var defaultURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Logs/Skydive.log", isDirectory: false)
+            .appendingPathComponent("Library/Logs/Loom.log", isDirectory: false)
     }
 
     private let logURL: URL
     private let maxBytes: Int64
-    private let queue = DispatchQueue(label: "local.faizankhan.skydive.debuglog", qos: .utility)
+    private let queue = DispatchQueue(label: "local.faizankhan.loom.debuglog", qos: .utility)
 
     init(url: URL = defaultURL, maxBytes: Int64 = defaultMaxBytes) {
         self.logURL = url

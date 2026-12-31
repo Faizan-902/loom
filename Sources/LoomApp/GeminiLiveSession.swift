@@ -1,5 +1,5 @@
 import Foundation
-import SkydiveCore
+import LoomCore
 
 /// Errors thrown by `GeminiLiveSession` operations and API key verification.
 ///

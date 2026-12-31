@@ -39,10 +39,10 @@ enum HotkeyError: Error, Sendable, Equatable, LocalizedError {
     }
 }
 
-/// Manages a single Carbon global hotkey (`'SKDV'`, id `1`) with safe lifecycle teardown.
+/// Manages a single Carbon global hotkey (`'LOOM'`, id `1`) with safe lifecycle teardown.
 @MainActor
 final class Hotkey {
-    nonisolated static let signature: FourCharCode = 0x534B4456 // 'SKDV'
+    nonisolated static let signature: FourCharCode = 0x4C4F4F4D // 'LOOM'
     nonisolated static let hotKeyID: UInt32 = 1
 
     nonisolated(unsafe) private var eventHandlerRef: EventHandlerRef?

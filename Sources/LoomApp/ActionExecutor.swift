@@ -1,7 +1,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
-import SkydiveCore
+import LoomCore
 
 /// Sequentially executes validated `AgentAction` commands on a dedicated serial `DispatchQueue`
 /// with locked generation-token cancellation.
@@ -44,7 +44,7 @@ final class ActionExecutor: @unchecked Sendable {
     private var state: MutableState
     private let geometryProvider: GeometryProvider
     private let serialQueue = DispatchQueue(
-        label: "local.faizankhan.skydive.action-executor",
+        label: "local.faizankhan.loom.action-executor",
         qos: .userInteractive
     )
 

@@ -1,5 +1,5 @@
 import AppKit
-import SkydiveCore
+import LoomCore
 import SwiftUI
 
 /// Observable state backing `SettingsView` (avoids SwiftUI `@State` macro dependency).

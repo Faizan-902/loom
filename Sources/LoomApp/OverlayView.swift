@@ -1,5 +1,5 @@
 import AppKit
-import SkydiveCore
+import LoomCore
 import SwiftUI
 
 /// Borderless floating panel that never steals focus from the active application,

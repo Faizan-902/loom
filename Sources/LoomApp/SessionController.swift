@@ -1,6 +1,6 @@
 import Combine
 import Foundation
-import SkydiveCore
+import LoomCore
 
 /// Coordinates permissions, API key lookup, capture services, `BrainSession`, `ActionExecutor`,
 /// `KillSwitch`, auto-reconnect, dry-run self-check, and published UI state for the overlay and menu bar.

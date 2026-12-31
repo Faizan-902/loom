@@ -1,5 +1,5 @@
 import Foundation
-import SkydiveCore
+import LoomCore
 
 /// Summary of an interactive or CLI dry-run execution.
 struct DryRunReport: Sendable, Equatable {
@@ -30,7 +30,7 @@ enum DryRunScript {
         #"{"id":"dry-1","name":"click","args":{"x":500,"y":500}}"#,
         #"{"id":"dry-2","name":"wait","args":{"seconds":0.25}}"#,
         #"{"id":"dry-3","name":"scroll","args":{"x":500,"y":500,"direction":"down","amount":3}}"#,
-        #"{"id":"dry-4","name":"type_text","args":{"text":"Skydive dry-run self-check"}}"#,
+        #"{"id":"dry-4","name":"type_text","args":{"text":"Loom dry-run self-check"}}"#,
         #"{"id":"dry-5","name":"press_key","args":{"key":"return","modifiers":[]}}"#,
         #"{"id":"dry-6","name":"open_url","args":{"url":"https://example.com"}}"#,
         #"{"id":"dry-7","name":"finish","args":{"summary":"Dry-run self-check complete."}}"#
@@ -130,7 +130,7 @@ enum DryRunScript {
     /// CLI `--dry-run` self-check: verifies schema decoding, safe action execution, invalid-input rejection,
     /// and that `cancelAllPending()` stops queued actions with zero post-cancel executions.
     static func runCLISelfCheck() async -> Bool {
-        print("Skydive dry-run self-check starting...")
+        print("Loom dry-run self-check starting...")
 
         // 1. Decode and run the recorded safe tool-call script, capturing all delivered statuses.
         let executor = ActionExecutor(dryRunMode: true, dryRunMovesCursor: false)
@@ -198,7 +198,7 @@ enum DryRunScript {
             return false
         }
         print("PASS: cancelAllPending() stopped queued actions with zero post-cancel executions.")
-        print("Skydive dry-run self-check PASSED.")
+        print("Loom dry-run self-check PASSED.")
         return true
     }
 

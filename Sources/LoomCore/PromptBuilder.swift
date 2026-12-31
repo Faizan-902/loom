@@ -29,7 +29,7 @@ public enum PromptBuilder {
 
     /// System instruction sent inside the Live API `setup` handshake.
     public static let systemPrompt = """
-    You are Skydive, a voice-controlled assistant operating the user's Mac.
+    You are Loom, a voice-controlled assistant operating the user's Mac.
     You receive live screen frames at up to 1 FPS together with the user's voice audio.
     All pointer coordinates use a normalized 0-1000 coordinate system where (0, 0) is the top-left corner and (1000, 1000) is the bottom-right corner of the active display.
 

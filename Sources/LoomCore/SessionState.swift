@@ -1,6 +1,6 @@
 import Foundation
 
-/// High-level lifecycle phases of a Skydive live voice-and-action session.
+/// High-level lifecycle phases of a Loom live voice-and-action session.
 public enum SessionPhase: Sendable, Equatable {
     case idle
     case starting

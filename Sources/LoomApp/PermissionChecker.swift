@@ -4,8 +4,8 @@ import AVFoundation
 import CoreGraphics
 import Foundation
 
-/// Required macOS privacy permissions for Skydive.
-enum SkydivePermission: String, CaseIterable, Sendable {
+/// Required macOS privacy permissions for Loom.
+enum LoomPermission: String, CaseIterable, Sendable {
     case screenRecording
     case accessibility
     case microphone
@@ -34,7 +34,7 @@ enum SkydivePermission: String, CaseIterable, Sendable {
     }
 }
 
-/// Snapshot of Skydive's three required macOS permissions.
+/// Snapshot of Loom's three required macOS permissions.
 struct PermissionStatus: Sendable, Equatable {
     let screenRecording: Bool
     let accessibility: Bool
@@ -44,11 +44,11 @@ struct PermissionStatus: Sendable, Equatable {
         screenRecording && accessibility && microphone
     }
 
-    var missingPermissions: [SkydivePermission] {
-        SkydivePermission.allCases.filter { !isGranted($0) }
+    var missingPermissions: [LoomPermission] {
+        LoomPermission.allCases.filter { !isGranted($0) }
     }
 
-    func isGranted(_ permission: SkydivePermission) -> Bool {
+    func isGranted(_ permission: LoomPermission) -> Bool {
         switch permission {
         case .screenRecording: return screenRecording
         case .accessibility: return accessibility
@@ -59,9 +59,9 @@ struct PermissionStatus: Sendable, Equatable {
 
 /// Checks, requests, and links to System Settings for Screen Recording, Accessibility, and Microphone.
 struct PermissionChecker: Sendable {
-    static let screenRecordingSettingsURL = SkydivePermission.screenRecording.settingsURL
-    static let accessibilitySettingsURL = SkydivePermission.accessibility.settingsURL
-    static let microphoneSettingsURL = SkydivePermission.microphone.settingsURL
+    static let screenRecordingSettingsURL = LoomPermission.screenRecording.settingsURL
+    static let accessibilitySettingsURL = LoomPermission.accessibility.settingsURL
+    static let microphoneSettingsURL = LoomPermission.microphone.settingsURL
 
     // Matches `kAXTrustedCheckOptionPrompt` without touching the non-Sendable C global in Swift 6 strict mode.
     private static let axTrustedCheckOptionPromptKey = "AXTrustedCheckOptionPrompt"
@@ -106,7 +106,7 @@ struct PermissionChecker: Sendable {
     }
 
     @MainActor
-    func openSettings(for permission: SkydivePermission) {
+    func openSettings(for permission: LoomPermission) {
         NSWorkspace.shared.open(permission.settingsURL)
     }
 

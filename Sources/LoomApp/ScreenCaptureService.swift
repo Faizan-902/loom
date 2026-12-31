@@ -3,7 +3,7 @@ import CoreMedia
 import CoreVideo
 import Foundation
 import ScreenCaptureKit
-import SkydiveCore
+import LoomCore
 import VideoToolbox
 
 /// Errors thrown while setting up or starting ScreenCaptureKit capture.
@@ -43,7 +43,7 @@ final class ScreenCaptureService: @unchecked Sendable {
 
     private let stateLock = NSLock()
     private var state: MutableState
-    private let sampleQueue = DispatchQueue(label: "local.faizankhan.skydive.screencapture", qos: .utility)
+    private let sampleQueue = DispatchQueue(label: "local.faizankhan.loom.screencapture", qos: .utility)
 
     private var stream: SCStream?
     private var streamOutput: StreamOutputBridge?
@@ -67,7 +67,7 @@ final class ScreenCaptureService: @unchecked Sendable {
 
     static var defaultDumpDirectoryURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Skydive/debug_frames", isDirectory: true)
+            .appendingPathComponent("Library/Application Support/Loom/debug_frames", isDirectory: true)
     }
 
     /// Most recently observed display geometry (bounds, native scale, and latest frame pixel dimensions).
@@ -113,7 +113,7 @@ final class ScreenCaptureService: @unchecked Sendable {
         }
     }
 
-    /// Updates window numbers (e.g. Skydive's own overlay panel) excluded from capture.
+    /// Updates window numbers (e.g. Loom's own overlay panel) excluded from capture.
     func setExcludedWindowNumbers(_ windowNumbers: Set<Int>) {
         stateLock.withLock {
             state.excludedWindowNumbers = windowNumbers

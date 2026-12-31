@@ -2,9 +2,9 @@ import Carbon.HIToolbox
 import Darwin
 import Foundation
 
-/// Persistent non-secret configuration for Skydive.
+/// Persistent non-secret configuration for Loom.
 ///
-/// Stored at `~/Library/Application Support/Skydive/config.json` with `0o600` permissions.
+/// Stored at `~/Library/Application Support/Loom/config.json` with `0o600` permissions.
 /// Never stores the Gemini API key (see `KeychainStore`).
 struct AppConfig: Codable, Sendable, Equatable {
     /// Canonical privacy disclosure shown during onboarding and in Settings.
@@ -84,7 +84,7 @@ struct AppConfig: Codable, Sendable, Equatable {
 
     static var defaultURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Skydive/config.json", isDirectory: false)
+            .appendingPathComponent("Library/Application Support/Loom/config.json", isDirectory: false)
     }
 
     /// Loads configuration from disk, creating the parent directory if needed.

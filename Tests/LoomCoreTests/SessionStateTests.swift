@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import SkydiveCore
+@testable import LoomCore
 
 @Suite("SessionStateMachine Tests")
 struct SessionStateTests {

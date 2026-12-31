@@ -46,7 +46,7 @@ final class PermissionOnboardingModel: ObservableObject {
         keySource = keychainStore.loadSource()
     }
 
-    func request(_ permission: SkydivePermission) {
+    func request(_ permission: LoomPermission) {
         switch permission {
         case .screenRecording:
             _ = permissionChecker.requestScreenRecording()
@@ -63,7 +63,7 @@ final class PermissionOnboardingModel: ObservableObject {
         }
     }
 
-    func openSettings(for permission: SkydivePermission) {
+    func openSettings(for permission: LoomPermission) {
         permissionChecker.openSettings(for: permission)
     }
 
@@ -137,13 +137,13 @@ struct PermissionOnboardingView: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(Color.accentColor.opacity(0.14))
                     .frame(width: 44, height: 44)
-                Image(systemName: "figure.skydiving")
+                Image(systemName: "waveform.circle.fill")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(Color.accentColor)
             }
 
             VStack(alignment: .leading, spacing: 3) {
-                Text("Welcome to Skydive")
+                Text("Welcome to Loom")
                     .font(.title3.weight(.semibold))
                 Text("Grant macOS permissions and connect a Gemini API key to get started.")
                     .font(.callout)
@@ -204,7 +204,7 @@ struct PermissionOnboardingView: View {
     }
 
     private func permissionRow(
-        _ permission: SkydivePermission,
+        _ permission: LoomPermission,
         detail: String,
         granted: Bool
     ) -> some View {

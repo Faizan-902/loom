@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 import Testing
-@testable import SkydiveCore
+@testable import LoomCore
 
 @Suite("FrameEncoder")
 struct FrameEncoderTests {
@@ -151,9 +151,9 @@ struct FrameEncoderTests {
 
     @Test("FNV-1a hash is deterministic and sensitive to changes")
     func fnv1aHashDeterminism() {
-        let h1 = FrameEncoder.fnv1aHash(Data("skydive".utf8))
-        let h2 = FrameEncoder.fnv1aHash(Data("skydive".utf8))
-        let h3 = FrameEncoder.fnv1aHash(Data("skydive!".utf8))
+        let h1 = FrameEncoder.fnv1aHash(Data("loom".utf8))
+        let h2 = FrameEncoder.fnv1aHash(Data("loom".utf8))
+        let h3 = FrameEncoder.fnv1aHash(Data("loom!".utf8))
         #expect(h1 == h2)
         #expect(h1 != h3)
     }

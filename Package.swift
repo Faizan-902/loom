@@ -3,31 +3,31 @@
 import PackageDescription
 
 let package = Package(
-    name: "Skydive",
+    name: "Loom",
     platforms: [
         .macOS(.v15)
     ],
     products: [
         .library(
-            name: "SkydiveCore",
-            targets: ["SkydiveCore"]
+            name: "LoomCore",
+            targets: ["LoomCore"]
         ),
         .executable(
-            name: "SkydiveApp",
-            targets: ["SkydiveApp"]
+            name: "LoomApp",
+            targets: ["LoomApp"]
         )
     ],
     targets: [
         .target(
-            name: "SkydiveCore"
+            name: "LoomCore"
         ),
         .executableTarget(
-            name: "SkydiveApp",
-            dependencies: ["SkydiveCore"]
+            name: "LoomApp",
+            dependencies: ["LoomCore"]
         ),
         .testTarget(
-            name: "SkydiveCoreTests",
-            dependencies: ["SkydiveCore"]
+            name: "LoomCoreTests",
+            dependencies: ["LoomCore"]
         )
     ]
 )

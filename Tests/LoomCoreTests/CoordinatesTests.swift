@@ -1,6 +1,6 @@
 import CoreGraphics
 import Testing
-@testable import SkydiveCore
+@testable import LoomCore
 
 @Suite("CoordinateMapper Tests")
 struct CoordinatesTests {

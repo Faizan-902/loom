@@ -1,5 +1,5 @@
 import Foundation
-import SkydiveCore
+import LoomCore
 
 /// High-level semantic events emitted by a `BrainSession` during a live session.
 public enum BrainEvent: Sendable, Equatable {

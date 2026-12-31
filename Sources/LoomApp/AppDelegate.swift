@@ -60,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         bindSessionState()
         syncUI()
 
-        DebugLog.shared.info("Skydive launched (model=\(config.modelID)).", category: "app")
+        DebugLog.shared.info("Loom launched (model=\(config.modelID)).", category: "app")
 
         let permissions = permissionChecker.checkAll()
         let hasAPIKey = keychainStore.load() != nil
@@ -76,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         hotkey.unregister()
         sessionController.stopSession(reason: "Application terminating")
-        DebugLog.shared.info("Skydive terminating.", category: "app")
+        DebugLog.shared.info("Loom terminating.", category: "app")
         DebugLog.shared.flush()
     }
 
@@ -226,7 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
 
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
-        window.title = "Skydive Setup"
+        window.title = "Loom Setup"
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.isReleasedWhenClosed = false
         window.delegate = self
@@ -267,7 +267,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
 
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
-        window.title = "Skydive Settings"
+        window.title = "Loom Settings"
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.isReleasedWhenClosed = false
         window.center()
@@ -291,7 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         ).target = self
         appMenu.addItem(.separator())
         appMenu.addItem(
-            withTitle: "Quit Skydive",
+            withTitle: "Quit Loom",
             action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q"
         )
